@@ -59,6 +59,23 @@ Not writing PHP? The same six calls as `curl` are in the reseller guide at
 Read [`../README.md`](../README.md) before you start — the two idempotency rules and the three
 answers you must not flatten into two are there, and each of them costs real money.
 
+## The API key
+
+Exactly **six** permissions, the library's own list in [`api-permissions.json`](api-permissions.json)
+(every call it makes and what each needs):
+
+| Permission           | Why                                                    |
+| -------------------- | ------------------------------------------------------ |
+| `org.create`         | **Create a client account on the first order.**        |
+| `sites.create`       | Provision a site.                                      |
+| `sites.view`         | Checked by the terminate call, with `sites.delete`.    |
+| `sites.delete`       | Terminate.                                             |
+| `reseller.view`      | List your services and read a service's usage.         |
+| `reseller.provision` | Suspend, release, sign a client in and set their plan. |
+
+⛔ Do not grant `reseller.manage`: `reseller.provision` exists so a key in your own code does
+not need it.
+
 ## Licence
 
 GPL-2.0-or-later. Author: Neil Lock — CEO, Zinn Digital® Ltd — <https://zinndigital.com>
