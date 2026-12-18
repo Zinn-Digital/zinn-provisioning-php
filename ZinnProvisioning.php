@@ -510,6 +510,26 @@ class ZinnProvisioning
         return hash_equals($expected, $signature);
     }
 
+    /**
+     * P7-222: the event inside one verified webhook body (D105310).
+     *
+     * Every POST is our webhook envelope `{id, type, topic, org_id, subject, text, html, data}`
+     * and the reseller event is its `data`: `{id, type, occurred_at, data: {service_id,
+     * client_org_id, status, ...}}`. Read the service from `webhookEvent($body)['data']`,
+     * never from the envelope. A body that is already a bare event comes back as it is.
+     *
+     * @param array<string,mixed> $body The decoded body (`json_decode($raw, true)`).
+     * @return array<string,mixed>
+     */
+    public static function webhookEvent(array $body): array
+    {
+        $inner = $body['data'] ?? null;
+        if (is_array($inner) && is_string($inner['type'] ?? null) && is_array($inner['data'] ?? null)) {
+            return $inner;
+        }
+        return $body;
+    }
+
     public function headers(bool $hasBody, string $idempotencyKey): array
     {
         $headers = [

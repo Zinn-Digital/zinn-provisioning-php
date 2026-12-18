@@ -77,7 +77,10 @@ if (!ZinnProvisioning::verifyWebhook($raw, getallheaders(), $secret)) {
     http_response_code(401);   // not from us, altered, or older than five minutes
     exit;
 }
-$event = json_decode($raw, true);
+// The body is our envelope {id, type, topic, org_id, subject, text, html, data}; the event is
+// its `data`: {id, type, occurred_at, data: {service_id, client_org_id, status, ...}}.
+$event = ZinnProvisioning::webhookEvent(json_decode($raw, true));
+$serviceId = $event['data']['service_id'] ?? '';   // the site id your panel stored
 // De-duplicate on the X-Zinn-Delivery header: a retry of one delivery carries the same value.
 http_response_code(204);       // answer within 10 seconds; do slow work after
 ```
