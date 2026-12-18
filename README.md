@@ -60,6 +60,32 @@ Not writing PHP? The same six calls as `curl` are in the reseller guide at
 Read [`../README.md`](../README.md) before you start — the two idempotency rules and the three
 answers you must not flatten into two are there, and each of them costs real money.
 
+## Hear about changes as they happen (webhooks)
+
+When we change one of your clients' services on our side (suspended, released, deleted, a new
+package, provisioning finished or failed, a domain registered or expiring), we can POST it to
+an address you own, so your panel never shows a state we have already changed. Subscribe once
+with `POST /v1/reseller/webhook-subscriptions` (`{"endpoint": "https://…", "events": []}`, empty =
+every event). The answer carries the signing secret **once**: store it. We then send one signed
+verification POST; answer it with any 2xx and the subscription becomes `active`.
+
+Check every POST before you act on it, with the raw body exactly as it arrived:
+
+```php
+$raw = file_get_contents('php://input');
+if (!ZinnProvisioning::verifyWebhook($raw, getallheaders(), $secret)) {
+    http_response_code(401);   // not from us, altered, or older than five minutes
+    exit;
+}
+$event = json_decode($raw, true);
+// De-duplicate on the X-Zinn-Delivery header: a retry of one delivery carries the same value.
+http_response_code(204);       // answer within 10 seconds; do slow work after
+```
+
+The WHMCS module carries the same check as `\Zinn\WHMCS\Client::verifyWebhook()`. Delivery is
+at least once, so keep `GET /v1/reseller/services` as a daily reconcile: a missed POST heals.
+`GET` lists your subscriptions and `DELETE /v1/reseller/webhook-subscriptions/{id}` removes one.
+
 ## The API key
 
 Exactly **six** permissions, the library's own list in [`api-permissions.json`](api-permissions.json)
