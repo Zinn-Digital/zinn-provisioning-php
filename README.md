@@ -48,6 +48,18 @@ it is a no-op and safe to repeat: a reseller plan has no site or client limit, s
 site needs nothing more. On a **different** plan it is refused: replacing the live plan would leave one of the
 two services unbilled. Sell both on the same plan, or use a separate client account.
 
+Selling SEO and AI products to your clients (docs: [`../README.md`](../README.md)):
+
+```php
+$prices   = $zinn->extraPrices('GBP');                 // your cost, your price, your margin
+$purchase = $zinn->orderExtra($orgId, 'ai_visibility_market', 'invoice-line-981');
+$zinn->stopExtra($orgId, $purchase['purchase_id']);    // when the client cancels
+```
+
+`orderExtra()` always sends `billed_to: reseller`, so the product bills to you at your cost and
+never to the client's card. ⛔ If you call the endpoint yourself, never leave `billed_to` out:
+the platform's default charges the client's saved card.
+
 Before your first order you need a reseller plan — sites your clients order are hosted under
 it (there is no site or client limit; fair use is counted in storage and visits for your
 tier), and an order placed without one is refused with _"This organization has no hosting
