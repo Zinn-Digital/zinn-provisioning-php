@@ -48,6 +48,21 @@ it is a no-op and safe to repeat: a reseller plan has no site or client limit, s
 site needs nothing more. On a **different** plan it is refused: replacing the live plan would leave one of the
 two services unbilled. Sell both on the same plan, or use a separate client account.
 
+Everything the WHMCS module's buttons do, from your own code (P7-218):
+
+```php
+$zinn->packages($siteId);                    // the plans this service can move to
+$zinn->package($siteId, 'business');         // upgrade or downgrade its package
+$zinn->phpVersion($siteId, '8.4');           // switch PHP
+$zinn->password($siteId, $newPassword);      // set the WordPress administrator's password
+$zinn->purgeCache($siteId);
+$zinn->backup($siteId);                      // take a backup now
+$all = $zinn->allServices();                 // every service you provision, all pages, for an import
+```
+
+`provision()` also takes placement options (`region`, `cdn_vendor`, `dns_vendor`, `cdn_tier`) as
+a fourth argument; anything else is refused before the call.
+
 Selling SEO and AI products to your clients (docs: [`../README.md`](../README.md)):
 
 ```php
@@ -103,17 +118,21 @@ at least once, so keep `GET /v1/reseller/services` as a daily reconcile: a misse
 
 ## The API key
 
-Exactly **six** permissions, the library's own list in [`api-permissions.json`](api-permissions.json)
+Exactly **ten** permissions, the library's own list in [`api-permissions.json`](api-permissions.json)
 (every call it makes and what each needs):
 
-| Permission           | Why                                                    |
-| -------------------- | ------------------------------------------------------ |
-| `org.create`         | **Create a client account on the first order.**        |
-| `sites.create`       | Provision a site.                                      |
-| `sites.view`         | Checked by the terminate call, with `sites.delete`.    |
-| `sites.delete`       | Terminate.                                             |
-| `reseller.view`      | List your services and read a service's usage.         |
-| `reseller.provision` | Suspend, release, sign a client in and set their plan. |
+| Permission              | Why                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `org.create`            | **Create a client account on the first order.**                                |
+| `sites.create`          | Provision a site.                                                              |
+| `sites.view`            | Checked by the terminate call, with `sites.delete`.                            |
+| `sites.delete`          | Terminate.                                                                     |
+| `reseller.view`         | List your services and packages, read a service's usage, import your services. |
+| `reseller.provision`    | Suspend, release, sign a client in, set their plan and change their package.   |
+| `sites.panel_access`    | `password()`: set the WordPress administrator's password.                      |
+| `hosting.php.manage`    | `phpVersion()`: switch the site's PHP version.                                 |
+| `sites.cache.purge`     | `purgeCache()`: purge the site's cache.                                        |
+| `hosting.backup.manage` | `backup()`: take a backup now.                                                 |
 
 ⛔ Do not grant `reseller.manage`: `reseller.provision` exists so a key in your own code does
 not need it.

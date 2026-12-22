@@ -59,6 +59,9 @@ class ZinnProvisioning
      */
     public const TIMEOUT = 20;
 
+    /** The placement choices `provision()` passes through to `POST /v1/sites` (P7-230, P7-231). */
+    public const PLACEMENT_OPTIONS = ['region', 'cdn_vendor', 'dns_vendor', 'cdn_tier'];
+
     /**
      * Seconds to wait on a call that carries an `Idempotency-Key`.
      *
@@ -200,6 +203,10 @@ class ZinnProvisioning
      *                                 e.g. `joomla`.
      * @param string $phpVersion       e.g. `8.3`. Empty for the product line's default.
      * @param string $subscriptionId   REQUIRED — the id from `plan()`. See below.
+     * @param array<string,string> $options Optional placement choices (P7-218): `region`,
+     *                                 `cdn_vendor`, `dns_vendor`, `cdn_tier`. Blank values are
+     *                                 omitted so the line's default applies; any other key is
+     *                                 refused before the platform is called.
      * @return string The Zinn site id. Store it against your service.
      */
     public function provision(
@@ -210,8 +217,16 @@ class ZinnProvisioning
         string $stackType = 'wordpress',
         string $application = '',
         string $phpVersion = '',
-        string $subscriptionId = ''
+        string $subscriptionId = '',
+        array $options = []
     ): string {
+        $unknown = array_diff(array_keys($options), self::PLACEMENT_OPTIONS);
+        if ($unknown !== []) {
+            throw new RuntimeException(
+                'Unknown site option: ' . implode(', ', $unknown) . '. Allowed: '
+                . implode(', ', self::PLACEMENT_OPTIONS) . '.'
+            );
+        }
         $domain = strtolower(trim($domain));
         if ($domain === '') {
             throw new RuntimeException('A domain is required to provision a site.');
@@ -246,6 +261,11 @@ class ZinnProvisioning
         }
         if (trim($phpVersion) !== '') {
             $body['php_version'] = trim($phpVersion);
+        }
+        foreach (self::PLACEMENT_OPTIONS as $option) {
+            if (isset($options[$option]) && trim((string) $options[$option]) !== '') {
+                $body[$option] = trim((string) $options[$option]);
+            }
         }
         $body['subscription_id'] = trim($subscriptionId);
         $site = $this->post('/v1/sites', $body, 'service-' . $serviceReference);
@@ -376,6 +396,141 @@ class ZinnProvisioning
     public function usage(string $siteId): array
     {
         return $this->request('GET', '/v1/reseller/services/' . rawurlencode($siteId), null, '');
+    }
+
+    /**
+     * Every service on your account, every page read (the import helper, P7-218).
+     *
+     * `services()` returns one page; this follows `next_cursor` until the platform says
+     * there is no more, so a billing system importing existing accounts sees all of them.
+     *
+     * @return array<int,array<string,mixed>> Every service row.
+     */
+    public function allServices(): array
+    {
+        $rows = [];
+        $cursor = '';
+        $seen = [];
+        do {
+            $page = $this->services($cursor);
+            foreach (($page['data'] ?? []) as $row) {
+                $rows[] = $row;
+            }
+            $cursor = (string) ($page['page']['next_cursor'] ?? '');
+            if ($cursor !== '' && isset($seen[$cursor])) {
+                throw new RuntimeException('The platform repeated a page cursor; import stopped.');
+            }
+            $seen[$cursor] = true;
+        } while ($cursor !== '');
+        return $rows;
+    }
+
+    /**
+     * The packages this service could move onto, and what each costs you.
+     *
+     * @param string $siteId Zinn site id.
+     * @return array<string,mixed>
+     */
+    public function packages(string $siteId): array
+    {
+        return $this->request('GET', '/v1/reseller/services/' . rawurlencode($siteId) . '/package', null, '');
+    }
+
+    /**
+     * Move a service onto another package (change plan), by plan CODE.
+     *
+     * The newest active version of the plan is applied, so a re-priced plan is never sold at
+     * its old price. The key makes a retried change a no-op rather than a second change.
+     *
+     * @param string $siteId   Zinn site id.
+     * @param string $planCode The plan to move onto.
+     * @return array<string,mixed>
+     */
+    public function package(string $siteId, string $planCode): array
+    {
+        if (trim($planCode) === '') {
+            throw new RuntimeException('A plan code is required to change a package.');
+        }
+        return $this->post(
+            '/v1/reseller/services/' . rawurlencode($siteId) . '/package',
+            ['plan_code' => trim($planCode)],
+            'package-' . $siteId . '-' . trim($planCode)
+        );
+    }
+
+    /**
+     * Switch the site's PHP version (e.g. `8.3`).
+     *
+     * @param string $siteId     Zinn site id.
+     * @param string $phpVersion The version to run.
+     * @return array<string,mixed>
+     */
+    public function phpVersion(string $siteId, string $phpVersion): array
+    {
+        if (trim($phpVersion) === '') {
+            throw new RuntimeException('A PHP version is required.');
+        }
+        return $this->request(
+            'PUT',
+            '/v1/sites/' . rawurlencode($siteId) . '/php-version',
+            ['php_version' => trim($phpVersion)],
+            ''
+        );
+    }
+
+    /**
+     * Set the WordPress administrator's password on the site.
+     *
+     * Zinn hosting itself is signed into with `signInLink()`, not a password; this changes
+     * the first WordPress account holding the `administrator` role.
+     *
+     * @param string $siteId   Zinn site id.
+     * @param string $password The new password.
+     * @return array<string,mixed>
+     */
+    public function password(string $siteId, string $password): array
+    {
+        if ($password === '') {
+            throw new RuntimeException('No new password was supplied, so nothing was changed.');
+        }
+        $base = '/v1/sites/' . rawurlencode($siteId);
+        $users = $this->request('GET', $base . '/wordpress/users', null, '');
+        foreach (($users['data'] ?? []) as $user) {
+            $roles = $user['roles'] ?? [];
+            if (is_array($roles) && in_array('administrator', $roles, true)) {
+                return $this->request(
+                    'PUT',
+                    $base . '/wordpress/users/' . rawurlencode((string) $user['id']) . '/password',
+                    ['password' => $password],
+                    ''
+                );
+            }
+        }
+        throw new RuntimeException(
+            'This site has no WordPress administrator account, so there is no password to change.'
+        );
+    }
+
+    /**
+     * Purge the site's cache.
+     *
+     * @param string $siteId Zinn site id.
+     * @return array<string,mixed>
+     */
+    public function purgeCache(string $siteId): array
+    {
+        return $this->post('/v1/sites/' . rawurlencode($siteId) . '/cache/purge', []);
+    }
+
+    /**
+     * Take a backup of the site now.
+     *
+     * @param string $siteId Zinn site id.
+     * @return array<string,mixed>
+     */
+    public function backup(string $siteId): array
+    {
+        return $this->post('/v1/sites/' . rawurlencode($siteId) . '/backups', []);
     }
 
     /**
@@ -757,7 +912,7 @@ class ZinnProvisioning
      * @param string                   $idempotencyKey Idempotency key, or an empty string.
      * @return array<string,mixed>
      */
-    private function request(string $method, string $path, ?array $body, string $idempotencyKey): array
+    protected function request(string $method, string $path, ?array $body, string $idempotencyKey): array
     {
         $idempotencyKey = self::idempotencyKeyFor($idempotencyKey, $body);
         self::requireCurl();
