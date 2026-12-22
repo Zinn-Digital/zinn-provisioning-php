@@ -52,7 +52,7 @@ class ZinnProvisioning
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.44';
+    public const MODULE_VERSION = '1.0.45';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-provisioning-php';
@@ -137,11 +137,11 @@ class ZinnProvisioning
      * @param string $key  Your Zinn API key (`zdk_live_…`).
      * @param string $base API base URL. Leave the default unless you were told otherwise.
      */
-    public function __construct(string $key, string $base = 'https://api.zinndigital.com')
+    public function __construct(string $key, string $base = 'https://api.clientsitepanel.com')
     {
         $base = trim($base);
         if ($base === '') {
-            $base = 'https://api.zinndigital.com';
+            $base = 'https://api.clientsitepanel.com';
         }
         if (!preg_match('#^https?://#i', $base)) {
             $base = 'https://' . $base;
@@ -837,7 +837,7 @@ class ZinnProvisioning
         $headers = [
             'Authorization: Bearer ' . $this->key,
             'Accept: application/json',
-            'User-Agent: ZinnProvisioning/' . self::MODULE_VERSION,
+            'User-Agent: ClientSitePanel-PHP/' . self::MODULE_VERSION,
         ];
         if ($hasBody) {
             $headers[] = 'Content-Type: application/json';
