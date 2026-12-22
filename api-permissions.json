@@ -95,6 +95,11 @@
       "method": "PUT",
       "path": "/v1/sites/{}/wordpress/users/{}/password",
       "needs": ["sites.panel_access", "sites.view"]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/plugins/{}",
+      "needs": []
     }
   ]
 }
