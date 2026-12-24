@@ -52,7 +52,7 @@ class ZinnProvisioning
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.55';
+    public const MODULE_VERSION = '1.0.56';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-provisioning-php';
@@ -438,6 +438,61 @@ class ZinnProvisioning
     public function usage(string $siteId): array
     {
         return $this->request('GET', '/v1/reseller/services/' . rawurlencode($siteId), null, '');
+    }
+
+    /**
+     * P7-231: the CDN and DNS networks a Footprint-Free site can be put on, by real network
+     * name, to fill the `cdn_vendor` / `dns_vendor` choice for `provision()`.
+     *
+     * ⛔ Only Footprint-Free takes a network choice: on any other line `cdn_vendor` and
+     * `dns_vendor` are a 422, so offer these only on a footprint_free product. The first
+     * entry is '' ("chosen for you"), never "none": that line always has a CDN (Q084).
+     *
+     * @return array{cdn: array<string,string>, dns: array<string,string>} code => name.
+     */
+    public function networks(): array
+    {
+        $options = $this->request('GET', '/v1/sites/provider-options?product_line=footprint_free', null, '');
+        $labels = (array) ($options['labels'] ?? []);
+        $out = [];
+        foreach (['cdn', 'dns'] as $kind) {
+            $codes = (array) ($options[$kind]['vendors'] ?? []);
+            if ($kind === 'dns') {
+                foreach ((array) ($options['dns']['allowed_by_cdn'] ?? []) as $paired) {
+                    $codes = array_merge($codes, (array) $paired);
+                }
+            }
+            $out[$kind] = ['' => 'Chosen for you'];
+            foreach ($codes as $code) {
+                $code = (string) $code;
+                if ($code !== '' && !isset($out[$kind][$code])) {
+                    $out[$kind][$code] = (string) ($labels[$code] ?? $code);
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * P7-231 (Q079): whether the site's CDN is on, and why when it is off.
+     *
+     * `reason` is one of the platform's `off_reason` codes (`customer_chose`, `no_plan_yet`,
+     * `awaiting_delegation`, ...), '' when on. ⛔ `provider` is '' on Footprint-Free: the
+     * platform never names the network in front of that line, so do not guess one.
+     *
+     * @param string $siteId Zinn site id.
+     * @return array{on:bool,tier:string,reason:string,provider:string}
+     */
+    public function cdnStatus(string $siteId): array
+    {
+        $row = $this->request('GET', '/v1/sites/' . rawurlencode($siteId) . '/cdn', null, '');
+        $on = (bool) ($row['enabled'] ?? false);
+        return [
+            'on' => $on,
+            'tier' => (string) ($row['tier'] ?? ''),
+            'reason' => $on ? '' : ((string) ($row['off_reason'] ?? '') ?: 'unknown'),
+            'provider' => (string) ($row['provider'] ?? ''),
+        ];
     }
 
     /**

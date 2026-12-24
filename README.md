@@ -58,7 +58,14 @@ $zinn->password($siteId, $newPassword);      // set the WordPress administrator'
 $zinn->purgeCache($siteId);
 $zinn->backup($siteId);                      // take a backup now
 $all = $zinn->allServices();                 // every service you provision, all pages, for an import
+$networks = $zinn->networks();               // P7-231: Footprint-Free CDN + DNS networks, by real name
+$cdn = $zinn->cdnStatus($siteId);            // ['on' => false, 'reason' => 'customer_chose', ...]
 ```
+
+P7-231: `cdn_vendor` and `dns_vendor` are taken on `footprint_free` only (a 422 on every other
+line). `networks()` lists each by real name with `''` ("chosen for you") first, never "none": a
+Footprint-Free site always has a CDN, so do not send `cdn_tier` there. `cdnStatus()` gives the
+platform's `off_reason` code when the CDN is off; show it to your client in words.
 
 `provision()` also takes placement options (`region`, `cdn_vendor`, `dns_vendor`, `cdn_tier`) as
 a fourth argument; anything else is refused before the call.

@@ -6,6 +6,10 @@ own version in `MODULE_VERSION`, stamped from that tag at build time.
 
 Newest first. Dates are UTC.
 
+## 2026-12-24
+
+- `networks()` lists the Footprint-Free CDN and DNS networks by real name; `cdnStatus()` says whether a site's CDN is on and, when off, why.
+
 ## 2026-12-22
 
 - `latestVersion()` and `updateAvailable()` tell an integration when a newer release is out.
