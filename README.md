@@ -60,12 +60,19 @@ $zinn->backup($siteId);                      // take a backup now
 $all = $zinn->allServices();                 // every service you provision, all pages, for an import
 $networks = $zinn->networks();               // P7-231: Footprint-Free CDN + DNS networks, by real name
 $cdn = $zinn->cdnStatus($siteId);            // ['on' => false, 'reason' => 'customer_chose', ...]
+$regions = $zinn->regions('mainstream');     // P7-230: ['' => 'Any region', 'eu-de' => 'Falkenstein (DE)', ...]
+$move = $zinn->regionMove($siteId);          // current, targets, blocked, fee (what the next move costs you)
+$zinn->moveRegion($siteId, 'us-va');         // start the move; refused in words when it cannot start
 ```
 
 P7-231: `cdn_vendor` and `dns_vendor` are taken on `footprint_free` only (a 422 on every other
 line). `networks()` lists each by real name with `''` ("chosen for you") first, never "none": a
 Footprint-Free site always has a CDN, so do not send `cdn_tier` there. `cdnStatus()` gives the
 platform's `off_reason` code when the CDN is off; show it to your client in words.
+
+P7-230: Footprint-Free has no region choice. The first move of a site in 12 months is free;
+after that `regionMove()['fee']` states the move fee added to YOUR statement at your wholesale
+price (`reseller_amount_minor`, `reseller_currency`). Your client is never charged by us.
 
 `provision()` also takes placement options (`region`, `cdn_vendor`, `dns_vendor`, `cdn_tier`) as
 a fourth argument; anything else is refused before the call.

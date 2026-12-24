@@ -52,7 +52,7 @@ class ZinnProvisioning
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.61';
+    public const MODULE_VERSION = '1.0.62';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-provisioning-php';
@@ -493,6 +493,97 @@ class ZinnProvisioning
             'reason' => $on ? '' : ((string) ($row['off_reason'] ?? '') ?: 'unknown'),
             'provider' => (string) ($row['provider'] ?? ''),
         ];
+    }
+
+    /**
+     * P7-230: the regions that can take a NEW site now, code => "City (CC)", to fill the
+     * `region` choice for `provision()`. Narrowed to `$productLine` when given. Derived from
+     * the servers the platform runs: a region with no room today is absent, so never cache
+     * this list for long. '' ("any region") comes first.
+     *
+     * @param string $productLine Optional product line (`mainstream`, ...).
+     * @return array<string,string>
+     */
+    public function regions(string $productLine = ''): array
+    {
+        $line = trim($productLine);
+        $path = '/v1/catalog/app/regions' . ($line !== '' ? '?product_line=' . rawurlencode($line) : '');
+        $rows = $this->request('GET', $path, null, '');
+        $out = ['' => 'Any region'];
+        foreach ((array) ($rows['data'] ?? []) as $row) {
+            $code = strtolower(trim((string) ($row['code'] ?? '')));
+            if ($code === '' || ($row['available'] ?? true) === false) {
+                continue;
+            }
+            $city = trim((string) ($row['city'] ?? '')) ?: $code;
+            $country = strtoupper(trim((string) ($row['country'] ?? '')));
+            $out[$code] = $country !== '' ? $city . ' (' . $country . ')' : $city;
+        }
+        return $out;
+    }
+
+    /**
+     * P7-230: where a site runs and where it can move to, with what the next move costs you,
+     * read BEFORE offering the move.
+     *
+     * `fee.free` is true for the first move of a site in 12 months; after that the move fee
+     * is added to YOUR statement at your wholesale price (`fee.reseller_amount_minor` in
+     * `fee.reseller_currency`) and your client is never charged by the platform.
+     * `blocked` is '' when a move can start, else the platform's reason code
+     * (`no_region_choice`, `move_in_progress`, `not_offered`, ...). `move` is the move in
+     * flight, empty when there is none.
+     *
+     * @param string $siteId Zinn site id.
+     * @return array{current:string,targets:array<int,string>,blocked:string,fee:array<string,mixed>,move:array<string,mixed>}
+     */
+    public function regionMove(string $siteId): array
+    {
+        $state = $this->request('GET', '/v1/sites/' . rawurlencode($siteId) . '/region-move', null, '');
+        $targets = [];
+        foreach ((array) ($state['regions'] ?? []) as $row) {
+            $code = strtolower(trim((string) ($row['code'] ?? '')));
+            if ($code !== '' && !empty($row['available'])) {
+                $targets[] = $code;
+            }
+        }
+        return [
+            'current' => strtolower((string) ($state['current_region'] ?? '')),
+            'targets' => $targets,
+            'blocked' => (string) ($state['blocked_reason'] ?? ''),
+            'fee' => (array) ($state['fee'] ?? []),
+            'move' => (array) ($state['active_move'] ?? []),
+        ];
+    }
+
+    /**
+     * P7-230: move a site to another region. The platform checks the city, the free move and
+     * who pays again, and refuses in plain words; this checks first so a refusal costs no
+     * write. The Idempotency-Key names the site, both cities and the hour: a retry or a
+     * double click cannot start (or bill) a second move.
+     *
+     * @param string $siteId Zinn site id.
+     * @param string $region The region code to move to (from `regionMove()['targets']`).
+     * @return array<string,mixed> The move the platform started.
+     */
+    public function moveRegion(string $siteId, string $region): array
+    {
+        $region = strtolower(trim($region));
+        if ($region === '' || preg_match('/^[a-z0-9-]{1,32}$/', $region) !== 1) {
+            throw new RuntimeException('Choose a region to move to.');
+        }
+        $state = $this->regionMove($siteId);
+        if ($state['blocked'] !== '') {
+            throw new RuntimeException('A move cannot start now (' . $state['blocked'] . ').');
+        }
+        if (!in_array($region, $state['targets'], true)) {
+            throw new RuntimeException('That region cannot take this site now; choose another.');
+        }
+        return $this->request(
+            'POST',
+            '/v1/sites/' . rawurlencode($siteId) . '/region-move',
+            ['region' => $region],
+            'region-move-' . $siteId . '-' . $state['current'] . '-' . $region . '-' . gmdate('YmdH')
+        );
     }
 
     /**

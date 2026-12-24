@@ -8,6 +8,7 @@ Newest first. Dates are UTC.
 
 ## 2026-12-24
 
+- `regions()` lists the regions that can take a new site now (city and country, "Any region" first) for `provision()`'s `region` option; `regionMove()` reads where a site runs, where it can move and what the next move costs you; `moveRegion()` starts a move, checked first and keyed so a retry cannot start or bill a second one.
 - `networks()` lists the Footprint-Free CDN and DNS networks by real name; `cdnStatus()` says whether a site's CDN is on and, when off, why.
 
 ## 2026-12-22
