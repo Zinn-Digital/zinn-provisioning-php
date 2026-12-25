@@ -52,7 +52,7 @@ class ZinnProvisioning
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.66';
+    public const MODULE_VERSION = '1.0.67';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-provisioning-php';
@@ -507,8 +507,12 @@ class ZinnProvisioning
     public function regions(string $productLine = ''): array
     {
         $line = trim($productLine);
-        $path = '/v1/catalog/app/regions' . ($line !== '' ? '?product_line=' . rawurlencode($line) : '');
-        $rows = $this->request('GET', $path, null, '');
+        $rows = $this->request(
+            'GET',
+            '/v1/catalog/app/regions' . ($line !== '' ? '?product_line=' . rawurlencode($line) : ''),
+            null,
+            ''
+        );
         $out = ['' => 'Any region'];
         foreach ((array) ($rows['data'] ?? []) as $row) {
             $code = strtolower(trim((string) ($row['code'] ?? '')));
