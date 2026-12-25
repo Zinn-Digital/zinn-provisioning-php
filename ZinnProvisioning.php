@@ -52,7 +52,7 @@ class ZinnProvisioning
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.68';
+    public const MODULE_VERSION = '1.0.69';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-provisioning-php';
@@ -929,7 +929,7 @@ class ZinnProvisioning
      * is older than $maxAgeSeconds.
      *
      * @param string               $rawBody       The request body, byte for byte.
-     * @param array<string,string> $headers       Request headers (any case), e.g. getallheaders().
+     * @param array<string,string|array<int,string>> $headers Request headers (any case), e.g. getallheaders().
      * @param string               $secret        The subscription's signing secret.
      * @param int                  $maxAgeSeconds Reject deliveries older (or further ahead) than this.
      * @param int|null             $now           Unix time to check against (tests only).
@@ -1124,7 +1124,9 @@ class ZinnProvisioning
         $raw = curl_exec($ch); // php-fn-guard-ok: requireCurl() above refuses unless canCall('curl_exec').
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $transportError = curl_error($ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80000) {
+            curl_close($ch); // a no-op since PHP 8.0, deprecated in 8.5
+        }
 
         if ($raw === false) {
             // ⛔⛔ A KEYED WRITE THAT DID NOT ANSWER IS NOT A WRITE THAT DID NOT HAPPEN
